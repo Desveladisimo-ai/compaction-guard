@@ -375,5 +375,37 @@ skipwin "every script is executable" || eq "every script is executable" "" "$not
 skill=$(cat "$ROOT/plugins/compaction-guard/skills/wrap-up/SKILL.md")
 check "the wrap-up skill tells the assistant to run no-handoff.sh" 'scripts/no-handoff.sh' "$skill"
 
+# ---- agent-guard: asks before launch N+1, 2N+1 ..., and before any nested launch ----------
+ag() { # session [agent_id]: runs the hook for one Agent launch
+  if [ -n "$2" ]; then printf '{"session_id":"%s","agent_id":"%s","agent_type":"general-purpose","hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"prompt":"x"}}' "$1" "$2" | sh "$S/agent-guard.sh"
+  else printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"prompt":"x"}}' "$1" | sh "$S/agent-guard.sh"; fi
+}
+asked=""; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do out=$(ag ag1); [ -n "$out" ] && asked="$asked $i"; done
+eq "agent launches 6 and 11 ask, the others pass silently (default 5)" " 6 11" "$asked"
+out=$(ag ag2 a1)
+check "a launch made inside an agent asks" '"permissionDecision":"ask"' "$out"
+check "the question says the launch came from an agent" "start an agent of its own" "$out"
+check "the question names the setting that stops it" "COMPACTION_GUARD_AGENTS_NESTED=allow" "$out"
+out=$(ag ag3 a1; ag ag3 a2); check "every nested launch asks, not only the first" '"permissionDecision":"ask"' "$(ag ag3 a3)"
+out=$(COMPACTION_GUARD_AGENTS_NESTED=allow ag ag4 a1); eq "nested launches pass when the setting is allow" "" "$out"
+asked=""; for i in 1 2 3 4 5 6 7; do out=$(COMPACTION_GUARD_AGENTS_ASK_AFTER=2 ag ag5); [ -n "$out" ] && asked="$asked $i"; done
+eq "the step is a setting (2: asks at 3 and 5 and 7)" " 3 5 7" "$asked"
+asked=""; for i in 1 2 3 4 5 6 7 8; do out=$(COMPACTION_GUARD_AGENTS_ASK_AFTER=0 ag ag6); [ -n "$out" ] && asked="$asked $i"; done
+eq "0 turns the count questions off" "" "$asked"
+out=$(COMPACTION_GUARD_AGENTS_ASK_AFTER=0 ag ag6 a1); check "0 leaves the nested question on" '"permissionDecision":"ask"' "$out"
+asked=""; for i in 1 2 3 4 5 6 7; do out=$(COMPACTION_GUARD_AGENTS_ASK_AFTER=x ag ag7); [ -n "$out" ] && asked="$asked $i"; done
+eq "a bad step falls back to 5" " 6" "$asked"
+out=$(printf '{"tool_name":"Agent"}' | sh "$S/agent-guard.sh"); eq "an input without a session is allowed" "" "$out"
+printf 'garbage' | sh "$S/agent-guard.sh" >/dev/null 2>&1; eq "garbage on stdin ends in success" 0 "$?"
+out=$(ag 'ag8/../x' ); eq "a session id with path characters cannot form a path" "" "$(find "$T" -name 'x*.agents' 2>/dev/null)"
+if [ "$WIN" = 1 ]; then ok "skipped on Windows: a link named like the counter is not followed"; else
+echo KEEP > "$T/ag-target.txt"; ln -s "$T/ag-target.txt" "$STATE_DIR/ag9.agents"
+out=$(ag ag9); eq "a link in place of the counter is not followed" "KEEP" "$(cat "$T/ag-target.txt")"
+fi
+out=$(ag ag10 a1); case "$out" in *'"permissionDecisionReason":"'*) reason=$(printf '%s' "$out" | sed 's/.*"permissionDecisionReason":"//; s/"}}$//'); case "$reason" in *'"'*|*\\*) bad "the reason is safe inside JSON" "$reason" ;; *) ok "the reason is safe inside JSON" ;; esac ;; *) bad "the reason is safe inside JSON" "$out" ;; esac
+hk=$(cat "$ROOT/plugins/compaction-guard/hooks/hooks.json")
+check "hooks.json runs agent-guard.sh on the Agent tool only" '"matcher": "Agent|Task"' "$hk"
+check "hooks.json names the script" 'scripts/agent-guard.sh' "$hk"
+
 echo; echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
