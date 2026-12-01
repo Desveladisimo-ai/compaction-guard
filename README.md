@@ -13,6 +13,7 @@
   <a href="#why-compaction-guard-exists">Why it exists</a> •
   <a href="#install">Install</a> •
   <a href="#what-it-does">What it does</a> •
+  <a href="#agent-launch-questions">Agent launch questions</a> •
   <a href="#what-runs-on-your-machine">What runs on your machine</a> •
   <a href="#optional-configuration">Optional configuration</a> •
   <a href="#supported-and-tested">Supported and tested</a> •
@@ -65,6 +66,26 @@ Nothing is saved or ended without your go, and nothing is compacted behind your 
 ### Is this better than the built-in switches?
 
 Not always. If you only want automatic compaction off, Claude Code has simpler options: `"idleCompaction": false` for the idle case, and `autoCompactEnabled: false` or the `DISABLE_AUTO_COMPACT=1` environment variable for all of it. In our test with auto-compact off and a small window, the context kept growing with no warning at all. What this plugin adds over the switches is the visible gauge, a warning the assistant itself sees, a rule for when to change session, and the wrap-up and handoff procedure.
+
+## Agent launch questions
+
+New in 0.2.0. Agents (subagents, helpers) spend tokens of their own, and the context gauge does not show them. An agent can also start agents of its own. So that this never happens without your say, the plugin counts the agent launches in a session and asks you before launch 6, then 11, 16 and so on, and before any launch made from inside another agent. This is what you see, taken from a real session:
+
+```
+Hook PreToolUse:Agent requires confirmation for this tool:
+Compaction Guard: This is agent launch 6 in this session (0 started by agents).
+Each agent spends tokens of its own, which the context gauge does not show.
+Allow to continue; you are asked again at launch 11. To change this set
+COMPACTION_GUARD_AGENTS_ASK_AFTER, or 0 to turn it off.
+
+Do you want to proceed?   1. Yes   2. Yes, and don't ask again ...   3. No
+```
+
+- **It only asks.** It never blocks by itself: you choose Yes or No. If you are running Claude Code without anyone to answer (for example `claude -p`), Claude Code refuses the launch and the assistant is told why.
+- **To ask less often or more often**, set `COMPACTION_GUARD_AGENTS_ASK_AFTER` to another number, for example `10`. **To turn the count questions off**, set it to `0`. **To stop the question about agents that start agents**, set `COMPACTION_GUARD_AGENTS_NESTED=allow`. See [Optional configuration](#optional-configuration) for how to set them.
+- **"Yes, and don't ask again" does not silence it.** That choice is Claude Code's own permission rule; the plugin's question still comes. Only the two settings above stop it.
+- **A separate Claude Code setting limits how deep agents can nest**: `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (default 3, `1` turns nesting off). It lives in the `env` block of your settings and a plugin cannot set it for you.
+- The design and the evidence are in [ADR 0015](docs/adr/0015-ask-before-agent-launches.md) and the [agent spend analysis](docs/agent-spend-analysis.md).
 
 ## What runs on your machine
 
