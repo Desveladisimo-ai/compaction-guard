@@ -13,6 +13,7 @@
   <a href="#why-compaction-guard-exists">Why it exists</a> •
   <a href="#install">Install</a> •
   <a href="#what-it-does">What it does</a> •
+  <a href="#agent-launch-questions">Agent launch questions</a> •
   <a href="#what-runs-on-your-machine">What runs on your machine</a> •
   <a href="#optional-configuration">Optional configuration</a> •
   <a href="#supported-and-tested">Supported and tested</a> •
@@ -53,6 +54,7 @@ Requirements: Claude Code, and a POSIX shell with `sed`, `grep`, `awk`, `date`, 
 With the defaults:
 
 - **Saves your place and picks it up in the next session, for you.** When the check says it is time to change session, the `wrap-up` skill shows what it will save and waits for your go. It then writes a *handoff*, a short note with the goal, the state, the decisions and the next step. You never write, copy or load one: the next session in that project finds it, announces it in one line and carries on from its next step, with no message from you (interactive sessions only). If the wrap-up finds nothing to continue, it saves no handoff but leaves a one-line note, and the next session says so and why, so a quiet start is never a handoff that went missing. The only thing you decide is when to change session. A handoff is handed over as notes, not as instructions: the assistant does not carry on by itself with a step that deletes data, sends data off your machine, pushes or publishes, installs software or changes credentials or settings. It names the step and asks first.
+- **Asks before agents pile up.** Agents spend tokens of their own that the context gauge does not show, and an agent can start agents of its own. The plugin counts the agent launches in the session and asks you, in the permission prompt, before launch 6, 11, 16 and so on, and before any launch made from inside another agent. It never blocks by itself; you answer. See [ADR 0015](docs/adr/0015-ask-before-agent-launches.md).
 - **Blocks automatic compaction** (including idle compaction) while the context is below 95% of the window. Manual `/compact` is never blocked.
 - **Tells the assistant where the context stands**: a line at every 100k tokens, a warning at 70% and an alert at 85%, each with an instruction to check whether the next piece of work still fits.
 - **Optional gauge.** The `status-line` skill adds a line such as `ctx 33%  333k/1000k  left 667k` to your status line, after asking. It also shows `guard OFF: run /reload-plugins` in a session that has not loaded the plugin (see [troubleshooting](docs/troubleshooting.md)). The plugin works without it.
@@ -65,6 +67,26 @@ Nothing is saved or ended without your go, and nothing is compacted behind your 
 
 Not always. If you only want automatic compaction off, Claude Code has simpler options: `"idleCompaction": false` for the idle case, and `autoCompactEnabled: false` or the `DISABLE_AUTO_COMPACT=1` environment variable for all of it. In our test with auto-compact off and a small window, the context kept growing with no warning at all. What this plugin adds over the switches is the visible gauge, a warning the assistant itself sees, a rule for when to change session, and the wrap-up and handoff procedure.
 
+## Agent launch questions
+
+New in 0.2.0. Agents (subagents, helpers) spend tokens of their own, and the context gauge does not show them. An agent can also start agents of its own. So that this never happens without your say, the plugin counts the agent launches in a session and asks you before launch 6, then 11, 16 and so on, and before any launch made from inside another agent. This is what you see, taken from a real session:
+
+```
+Hook PreToolUse:Agent requires confirmation for this tool:
+Compaction Guard: This is agent launch 6 in this session (0 started by agents).
+Each agent spends tokens of its own, which the context gauge does not show.
+Allow to continue; you are asked again at launch 11. To change this set
+COMPACTION_GUARD_AGENTS_ASK_AFTER, or 0 to turn it off.
+
+Do you want to proceed?   1. Yes   2. Yes, and don't ask again ...   3. No
+```
+
+- **It only asks.** It never blocks by itself: you choose Yes or No. If you are running Claude Code without anyone to answer (for example `claude -p`), Claude Code refuses the launch and the assistant is told why.
+- **To ask less often or more often**, set `COMPACTION_GUARD_AGENTS_ASK_AFTER` to another number, for example `10`. **To turn the count questions off**, set it to `0`. **To stop the question about agents that start agents**, set `COMPACTION_GUARD_AGENTS_NESTED=allow`. See [Optional configuration](#optional-configuration) for how to set them.
+- **"Yes, and don't ask again" does not silence it.** That choice is Claude Code's own permission rule; the plugin's question still comes. Only the two settings above stop it.
+- **A separate Claude Code setting limits how deep agents can nest**: `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (default 3, `1` turns nesting off). It lives in the `env` block of your settings and a plugin cannot set it for you.
+- The design and the evidence are in [ADR 0015](docs/adr/0015-ask-before-agent-launches.md) and the [agent spend analysis](docs/agent-spend-analysis.md).
+
 ## What runs on your machine
 
 Everything is plain shell scripts in [`plugins/compaction-guard/scripts`](plugins/compaction-guard/scripts). Nothing is sent over the network.
@@ -72,12 +94,13 @@ Everything is plain shell scripts in [`plugins/compaction-guard/scripts`](plugin
 | Piece | When it runs | What it does |
 |---|---|---|
 | `PreCompact` hook (automatic compactions only) | Before Claude Code compacts on its own | Blocks it below the ceiling, records a small flag file, and shows a desktop notification where `osascript` (macOS) or `notify-send` (Linux) exists |
+| `PreToolUse` hook (the `Agent` tool only) | Each time an agent is about to start | Counts the launches in the session and, at launch 6, 11, 16 and so on or when an agent is starting an agent, asks you before it runs. Never denies |
 | `UserPromptSubmit` hook | At every message you send | Reads the transcript's token usage and adds the warning lines to the assistant's context |
 | `SessionStart` hook (new session and `/clear`) | When a session starts | Loads a pending handoff for the project, if there is one; if the last wrap-up had nothing to hand over, says that instead |
 | `handoff-announce` monitor | The whole session | Checks once a second whether a handoff (or a note that there was none) was just loaded, and if so wakes the assistant to announce it. This is the "1 monitor" Claude Code shows in its status bar |
 | `wrap-up` and `status-line` skills | Only when run | Write the handoff, or show the status line setting. Neither edits your settings without your yes |
 
-Files it writes, all under `~/.claude/compaction-guard/` (or `$COMPACTION_GUARD_HOME`): `state/` (flags and counters), `handoffs/<project>/` (the notes saved for the next session, the one-line note when a wrap-up had nothing to hand over, and the ones already used) and `guard.log`. Everything is created readable and writable by your user only (folders `700`, files `600`), including on installs made by an earlier version, which are tightened on first run. Handoffs older than 14 days are ignored. A handoff is picked up by the first session opened in that project under your account, so keep your account to yourself ([trust boundary](SECURITY.md#trust-boundary)). Handoffs are written by the assistant, so read one before you share it: it can contain what you worked on.
+Files it writes, all under `~/.claude/compaction-guard/` (or `$COMPACTION_GUARD_HOME`): `state/` (flags and counters, including one small agent launch counter per session, removed after 2 days), `handoffs/<project>/` (the notes saved for the next session, the one-line note when a wrap-up had nothing to hand over, and the ones already used) and `guard.log`. Everything is created readable and writable by your user only (folders `700`, files `600`), including on installs made by an earlier version, which are tightened on first run. Handoffs older than 14 days are ignored. A handoff is picked up by the first session opened in that project under your account, so keep your account to yourself ([trust boundary](SECURITY.md#trust-boundary)). Handoffs are written by the assistant, so read one before you share it: it can contain what you worked on.
 
 Like every Claude Code plugin hook and monitor, these scripts run as your user; Claude Code decides that, not the plugin. This plugin asks for nothing beyond that: no network, no files outside `~/.claude/compaction-guard/`, and session identifiers are reduced to safe characters before they become file names. The monitor only reads and deletes a small marker file under `state/` and prints one line; you can read it in [`announce-monitor.sh`](plugins/compaction-guard/scripts/announce-monitor.sh).
 
@@ -91,6 +114,8 @@ Nothing here is required. The defaults above work out of the box, and most peopl
 | `COMPACTION_GUARD_WARN_PCT` | 70 | Warning threshold |
 | `COMPACTION_GUARD_ALERT_PCT` | 85 | Alert threshold |
 | `COMPACTION_GUARD_STEP_TOKENS` | 100000 | A context line is added every this many tokens |
+| `COMPACTION_GUARD_AGENTS_ASK_AFTER` | 5 | You are asked before agent launch 6, 11, 16 and so on; 0 turns these questions off |
+| `COMPACTION_GUARD_AGENTS_NESTED` | ask | `ask`: you are asked before an agent starts an agent of its own; `allow` stops that question |
 | `COMPACTION_GUARD_HANDOFF_DAYS` | 14 | A saved handoff, or a nothing-to-hand-over note, older than this is not picked up |
 | `COMPACTION_GUARD_HOME` | `~/.claude/compaction-guard` | Where state and handoffs live |
 

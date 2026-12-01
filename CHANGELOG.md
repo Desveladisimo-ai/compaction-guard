@@ -2,6 +2,17 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-01
+
+### Added
+- Agent launch questions. A `PreToolUse` hook on the `Agent` tool counts the agents launched in the session and asks you, in the permission prompt, before launch 6, 11, 16 and so on (every 5 launches by default), and before any launch made from inside another agent. Agents spend tokens of their own that the context gauge does not show, and they can start agents of their own. It never denies by itself: an `ask` reason is shown to you, a `deny` reason only to the model. Settings: `COMPACTION_GUARD_AGENTS_ASK_AFTER` (default 5, 0 turns the count questions off) and `COMPACTION_GUARD_AGENTS_NESTED` (`ask` by default, `allow` stops the nested question). One small counter file per session under `state/`, pruned after 2 days ([ADR 0015](docs/adr/0015-ask-before-agent-launches.md)). Checked in a real session with `claude -p`: launch 1 passed, launch 2 was stopped with the question when the step was 1; in an interactive session, driven through a pseudo-terminal, the question appears as "Hook PreToolUse:Agent requires confirmation for this tool" with Yes, "Yes, and don't ask again" and No; the "don't ask again" choice does not silence the plugin's question.
+- The plugin's scope is stated: one promise, that nothing is lost, spent or changed without your say, and one plugin for the controls that serve it ([ADR 0014](docs/adr/0014-one-plugin-one-promise.md)).
+- The release practice is stated: release after the gates and a real-client check, no release channels, a personal soak only for changes that can lose or block work ([ADR 0016](docs/adr/0016-release-after-gates-no-channels.md)).
+- Two documents with the evidence: [agent spend analysis](docs/agent-spend-analysis.md) and [plugin scope research](docs/plugin-scope-research.md).
+
+### Changed
+- The test suite has 161 checks (17 new, for the agent launch questions).
+
 ## [0.1.8] - 2026-11-14
 
 ### Changed
