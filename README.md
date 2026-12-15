@@ -36,6 +36,28 @@ Then I found I was not alone: other users were running into the same thing and s
 
 Compaction Guard is built for that gap.
 
+## What Claude Code changed, and what it still does not do
+
+Claude Code keeps changing how it compacts, and this project follows it. The full dated record, with the version and source of every row, is in [docs/timeline.md](docs/timeline.md); this is the short version.
+
+| Date | Claude Code | What changed |
+|---|---|---|
+| 2026-10-14 | 2.1.299 | Idle compaction arrives, on by default: a long conversation left idle for about an hour is replaced by a summary before the prompt cache expires. |
+| 2026-10-16 | 2.1.302 | The notice shown after an idle compaction says how to turn it off, and `/config` gets an "Idle compaction" row. |
+| 2026-12-01 | 2.1.334 | The default auto-compact window on most 1M models drops to about 400K tokens (compaction near 367K), to lower the cost of long sessions. Unlike idle compaction, this one comes with a notice in the session, a one-time prompt, and `/autocompact` and a `/config` row to keep the full 1M. |
+| 2026-12-03 | 2.1.336 | The status line's `used_percentage` is now measured against the auto-compact window, not the full window. |
+
+Checked on 2026-12-15 against Claude Code's changelog (through 2.1.346) and documentation, this is what is still true:
+
+- **Compaction still replaces your conversation with a summary**, and Anthropic's own documentation lists what is not carried over (for example path-scoped rules and context that hooks added).
+- **There is still no warning before an idle compaction.** The only notice comes after it. The 400K notice announces a new default once; it does not say that a compaction is about to happen.
+- **An idle conversation can still compact below the window you set**, even if you choose the full 1M. Only `idleCompaction: false` prevents it.
+- **Compaction keeps one conversation going; it does not hand over to the next session.** Saving the goal, the decisions and the next step, and picking them up in a new session, is what the wrap-up here does.
+
+So the 400K change gives you a setting to choose the compaction point. It does not warn you before a compaction, and it does not save your place for a new session. That is what Compaction Guard does, and it works with whichever window Claude Code picks.
+
+**How the plugin treats the 400K default.** Compaction Guard measures against the model's full window, as reported by Claude Code (1M on a 1M model), so on the default `auto` it blocks Claude Code's automatic compaction near 367K and lets the context grow until its ceiling (95% of 1M by default). If you want Claude Code's 400K default to apply, set `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`: the plugin then measures against 400K, warns at 70% and 85% of that, and steps aside at its ceiling (380K), so Claude Code's compaction at 367K is held back only until then. If you set a window with `/autocompact`, the plugin cannot see it; use the variable instead.
+
 ## Install
 
 ```

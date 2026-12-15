@@ -17,5 +17,9 @@ Retrieved 2026-11-06 unless stated. "Observed" means produced by a command in th
 | S11 | The maintainer's session transcript of 2026-10-30 to 2026-11-06 (compact boundary records: trigger, tokens before and after, duration) | measured compactions |
 | S12 | The maintainer's hook logs (`compact-blocked` flag files) of 2026-11-03 | the gate blocking idle compaction |
 | S13 | Public issue tracker, https://github.com/anthropics/claude-code/issues, GitHub search API and issue comments, read 2026-11-14 (issues 98747, 102260, 102666, 105775, 106714 and the 28 others in [the csv](data/idle-compaction-issues-2026-11-14.csv)) | the 33 issues about idle compaction, their categories, the maintainer replies of 2026-10-02 and 2026-10-06, the weekly trend |
+| S14 | Claude Code changelog, same address as S1, read again on 2026-12-15 (top entry 2.1.346); release dates from S2 | the 400K default (2.1.334) and the entries that follow it |
+| S15 | Model configuration, https://code.claude.com/docs/en/model-config.md, read 2026-12-15 (sections "Compaction near 400K on a 1M model", "Answer the one-time 400K prompt", "Sessions that run past 400K by default") | what `auto` means, the notice and prompt texts, how to keep 1M, the stated reason (cost) |
+| S16 | Settings reference (S4), `idleCompaction` entry, and status line (S7), read again 2026-12-15 | idle compaction defaults and the notice after it; `context_window_size` and `used_percentage` after 2.1.336 |
+| S17 | Issue https://github.com/anthropics/claude-code/issues/113413, read 2026-12-15 | the public request to restore 1M as the default (open, 12 comments) |
 
 Not used and not verified: any claim about why the behavior was chosen beyond what the changelog states; any cost figure for rework (not measured).
