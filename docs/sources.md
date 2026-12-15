@@ -21,5 +21,6 @@ Retrieved 2026-11-06 unless stated. "Observed" means produced by a command in th
 | S15 | Model configuration, https://code.claude.com/docs/en/model-config.md, read 2026-12-15 (sections "Compaction near 400K on a 1M model", "Answer the one-time 400K prompt", "Sessions that run past 400K by default") | what `auto` means, the notice and prompt texts, how to keep 1M, the stated reason (cost) |
 | S16 | Settings reference (S4), `idleCompaction` entry, and status line (S7), read again 2026-12-15 | idle compaction defaults and the notice after it; `context_window_size` and `used_percentage` after 2.1.336 |
 | S17 | Issue https://github.com/anthropics/claude-code/issues/113413, read 2026-12-15 | the public request to restore 1M as the default (open, 12 comments) |
+| S18 | Pricing, https://platform.claude.com/docs/en/about-claude/pricing.md, read 2026-12-15 (Claude Opus 5.5 and Sonnet 5.5 rates, section "Long context pricing") | the cache hit, cache write and output prices in the cost model |
 
 Not used and not verified: any claim about why the behavior was chosen beyond what the changelog states; any cost figure for rework (not measured).
